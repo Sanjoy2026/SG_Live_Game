@@ -322,6 +322,45 @@ function confirmSelection(){
   });
 }
 
+function calculateSmartWinner(pls, fin, commRate, ctrl){
+  const t={};for(let i=1;i<=TOTAL_NUMBERS;i++)t[i]=0;
+  let rBet=0, rComm=0;
+  for(const pd of Object.values(pls)){
+    const b=pd.bets||{};let pBet=0;
+    for(let i=1;i<=TOTAL_NUMBERS;i++){const amt=Number(b[i])||0;t[i]+=amt;pBet+=amt;}
+    rBet+=pBet;
+    if(pd.agentId&&pBet>0&&commRate>0)rComm+=(pBet*commRate)/100;
+  }
+  const min=Math.min(...Object.values(t));
+  const lowNums=Object.keys(t).filter(k=>t[k]===min).map(Number);
+  const lowestWinner=lowNums[Math.floor(Math.random()*lowNums.length)];
+
+  const mode=(ctrl&&ctrl.mode)||'lowest';
+  if(mode==='lowest'||rBet===0)return lowestWinner;
+
+  const curProfit=(Number(fin.totalBetIn)||0)-(Number(fin.totalPayout)||0)-(Number(fin.totalCommission)||0);
+  const availProfit=curProfit+rBet-rComm;
+
+  const safeNums=Object.keys(t).map(Number).filter(n=>(t[n]*WIN_MULTIPLIER)<=availProfit);
+  if(safeNums.length===0)return lowestWinner;
+
+  if(mode==='balanced'){
+    const payNums=safeNums.filter(n=>t[n]>0);
+    if(payNums.length>0){
+      payNums.sort((a,b)=>t[b]-t[a]);
+      return payNums[0];
+    }
+    return lowestWinner;
+  }
+
+  if(mode==='percent'){
+    const pct=Number(ctrl.lowBetPercent)??70;
+    if((Math.random()*100)<pct)return lowestWinner;
+    return safeNums[Math.floor(Math.random()*safeNums.length)];
+  }
+  return lowestWinner;
+}
+
 function runPlayerAutoSyncEngine(){
   updateGameUI();if(!db)return;
   const st=gameState||{},isAuto=(st.autoMode===true);
@@ -335,13 +374,17 @@ function runPlayerAutoSyncEngine(){
       db.ref('lottery/state/status').transaction(c=>c==='running'?'closed':undefined,(err,comm)=>{
         if(err||!comm){playerClientProcessing=false;return}
         db.ref('lottery/state/closedAt').set(Date.now());
-        Promise.all([db.ref('lottery/players').once('value'),db.ref('lottery/agents').once('value'),db.ref('lottery/settings/commissionRate').once('value'),db.ref('lottery/finance').once('value')])
-        .then(([pS,aS,cS,fS])=>{
+        Promise.all([
+          db.ref('lottery/players').once('value'),
+          db.ref('lottery/agents').once('value'),
+          db.ref('lottery/settings/commissionRate').once('value'),
+          db.ref('lottery/finance').once('value'),
+          db.ref('lottery/settings/resultControl').once('value')
+        ])
+        .then(([pS,aS,cS,fS,rS])=>{
           const pls=pS.exists()?pS.val():{},ags=aS.exists()?aS.val():{},rate=cS.exists()?(Number(cS.val())||0):3,fin=fS.exists()?fS.val():{totalBetIn:0,totalPayout:0,totalCommission:0};
-          const tot={};for(let i=1;i<=TOTAL_NUMBERS;i++)tot[i]=0;
-          for(const p of Object.values(pls)){const b=p.bets||{};for(let i=1;i<=TOTAL_NUMBERS;i++)tot[i]+=(Number(b[i])||0)}
-          const min=Math.min(...Object.values(tot)),low=Object.keys(tot).filter(k=>tot[k]===min).map(Number);
-          const win=low[Math.floor(Math.random()*low.length)];
+          const ctrl=rS.exists()?rS.val():{mode:'lowest',lowBetPercent:70};
+          const win=calculateSmartWinner(pls,fin,rate,ctrl);
 
           const up={};let rBet=0,rPay=0,rComm=0;const agTurn={};
           for(const [pid,pd] of Object.entries(pls)){
@@ -370,7 +413,7 @@ function runPlayerAutoSyncEngine(){
     }
   }
 
-  if(isAuto&&(st.status==='finished'||st.status==='waiting'||!st.status)&&!isPlayerStartingRound){
+  if(isAuto&&(st.status==='finished'||gameState.status==='waiting'||!gameState.status)&&!isPlayerStartingRound){
     if(Date.now()>=(Number(st.nextRoundAt)||0)){
       isPlayerStartingRound=true;
       db.ref('lottery/state').update({timer:60,endTime:Date.now()+60000,status:'running',nextRoundAt:0,closedAt:0})
