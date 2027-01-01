@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Super Admin Panel - 12 Numbers</title>
+<style>
+*{box-sizing:border-box;font-family:'Segoe UI',sans-serif}
+body{margin:0;background:#0f172a;color:#f8fafc;padding-bottom:30px}
+.header{background:#1e293b;padding:12px 15px;border-bottom:2px solid #334155;position:sticky;top:0;z-index:100}
+.header-top{display:flex;justify-content:space-between;align-items:center;max-width:520px;margin:0 auto}
+.header h2{margin:0;font-size:17px;color:#f59e0b}
+.header-timer{background:#0f172a;border:1.5px solid #38bdf8;color:#38bdf8;padding:4px 10px;border-radius:20px;font-size:13px;font-weight:bold}
+.header-timer.running{border-color:#10b981;color:#10b981;background:#064e3b}
+.header-timer.urgent{border-color:#ef4444;color:#ef4444;background:#450a0a}
+.header-timer.off{border-color:#64748b;color:#94a3b8;background:#1e293b}
+.nav-tabs{display:flex;gap:6px;margin:10px auto 0;max-width:520px}
+.nav-btn{flex:1;padding:10px 6px;border:1px solid #475569;border-radius:8px;background:#0f172a;color:#cbd5e1;font-size:13px;font-weight:bold;cursor:pointer}
+.nav-btn.active{background:#f59e0b;color:#0f172a;border-color:#f59e0b}
+.container{max-width:520px;margin:auto;padding:15px}
+.card{background:#1e293b;border-radius:12px;padding:15px;margin-bottom:15px;border:1px solid #334155}
+.stats-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:15px}
+.stat-box{background:#1e293b;border:1px solid #334155;border-radius:10px;padding:10px;text-align:center}
+.stat-title{font-size:11px;color:#94a3b8;margin-bottom:4px}
+.stat-value{font-size:18px;font-weight:bold;color:#38bdf8}
+input,select{width:100%;padding:11px;margin:6px 0;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;font-size:15px}
+button.btn{width:100%;padding:12px;border:none;border-radius:8px;font-size:15px;font-weight:bold;cursor:pointer;margin-top:8px}
+.btn-primary{background:#0284c7;color:#fff}.btn-success{background:#059669;color:#fff}.btn-danger{background:#dc2626;color:#fff}
+.btn-warning{background:#d97706;color:#fff}.btn-purple{background:#7c3aed;color:#fff}.btn-gray{background:#475569;color:#fff}
+.auto-box{display:flex;justify-content:space-between;align-items:center;background:#0f172a;border:1px solid #334155;padding:10px 12px;border-radius:10px;margin-bottom:10px}
+.toggle-btn{padding:8px 14px;border:none;border-radius:8px;font-size:13px;font-weight:bold;cursor:pointer;color:#fff}
+.toggle-btn.on{background:#059669}.toggle-btn.off{background:#dc2626}
+.hidden{display:none!important}
+table{width:100%;border-collapse:collapse;margin-top:10px;font-size:12px}
+th,td{padding:8px 4px;border-bottom:1px solid #334155;text-align:left}
+.db-status{font-size:12px;padding:6px;border-radius:6px;background:#7f1d1d;color:#fecaca;margin-bottom:10px;text-align:center;font-weight:bold}
+.db-status.ok{background:#064e3b;color:#a7f3d0}
+.sm-btn{color:#fff;border:none;padding:5px 6px;border-radius:4px;cursor:pointer;font-size:11px;font-weight:bold}
+.link-row{display:flex;gap:8px;align-items:center;margin-bottom:10px}
+.link-row input{margin:0;font-size:12px;color:#38bdf8}
+.copy-sm{background:#334155;color:#fff;border:1px solid #475569;padding:11px;border-radius:8px;font-weight:bold;cursor:pointer;font-size:12px;white-space:nowrap}
+.status-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}
+.dot-on{background:#10b981;box-shadow:0 0 6px #10b981}
+.dot-off{background:#64748b}
+.popup-overlay{position:fixed;inset:0;background:rgba(2,6,23,.85);display:flex;align-items:center;justify-content:center;z-index:9999;padding:20px}
+.popup-box{width:100%;max-width:350px;background:#1e1b4b;border:2px solid #8b5cf6;border-radius:16px;padding:20px;text-align:center}
+.popup-box.success{border-color:#10b981}.popup-box.error{border-color:#ef4444}
+.popup-msg{font-size:14px;color:#e2e8f0;line-height:1.5;white-space:pre-line;margin:12px 0 16px;background:#0f172a;padding:10px;border-radius:10px}
+</style>
+</head>
+<body>
+<div class="header">
+  <div class="header-top">
+    <h2>👑 সুপার অ্যাডমিন প্যানেল (১২ নম্বর)</h2>
+    <div id="adminHeaderTimer" class="header-timer">⏱ 60s</div>
+  </div>
+  <div id="adminNav" class="nav-tabs hidden">
+    <button id="tabBtn-dashboard" class="nav-btn active" onclick="switchTab('dashboard')">📊 Dashboard</button>
+    <button id="tabBtn-agent" class="nav-btn" onclick="switchTab('agent')">💼 Agent (<span id="navAgentCount">0</span>)</button>
+    <button id="tabBtn-player" class="nav-btn" onclick="switchTab('player')">🎮 Player (<span id="navPlayerCount">0</span>)</button>
+  </div>
+</div>
+
+<div class="container">
+  <div id="dbStatusBar" class="db-status">⏳ ডাটাবেস লোড হচ্ছে...</div>
+
+  <div class="card" id="adminAuthCard">
+    <h3 style="margin-top:0">সুপার অ্যাডমিন লগইন</h3>
+    <input type="password" id="adminPinInput" placeholder="অ্যাডমিন পিন দিন" autocomplete="off">
+    <button class="btn btn-warning" onclick="loginAdmin()">অ্যাডমিন প্যানেল খুলুন</button>
+  </div>
+
+  <div id="adminControls" class="hidden">
+    <!-- 1. DASHBOARD -->
+    <div id="page-dashboard">
+      <div class="card" style="border-color:#10b981">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+          <h3 style="margin:0;color:#10b981;font-size:15px">📈 লাভ-ক্ষতির হিসাব</h3>
+          <button onclick="resetProfitStats()" style="background:#334155;color:#fca5a5;border:1px solid #475569;padding:4px 8px;border-radius:6px;font-size:11px;cursor:pointer">রিসেট</button>
+        </div>
+        <div class="stats-grid" style="margin-bottom:0">
+          <div class="stat-box"><div class="stat-title">মোট বেট</div><div class="stat-value" id="statTotalBetIn">0</div></div>
+          <div class="stat-box"><div class="stat-title">মোট পেআউট (10x)</div><div class="stat-value" id="statTotalPayout" style="color:#f59e0b">0</div></div>
+          <div class="stat-box"><div class="stat-title">এজেন্ট কমিশন</div><div class="stat-value" id="statTotalCommission" style="color:#c084fc">0</div></div>
+          <div class="stat-box"><div class="stat-title">নিট লাভ / ক্ষতি</div><div class="stat-value" id="statNetProfit" style="color:#10b981">0</div></div>
+        </div>
+      </div>
+
+      <div class="card" style="border-color:#a855f7">
+        <h3 style="margin-top:0;color:#c084fc;font-size:15px">💼 এজেন্ট কমিশন (%) সেটিংস</h3>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">বর্তমান হার: <b id="currentCommDisplay" style="color:#10b981;font-size:14px">3%</b> (১০০ বেটে <span id="commExampleText">3</span> পয়েন্ট)</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="number" id="commissionRateInput" step="0.5" min="0" max="50" placeholder="কমিশন % লিখুন (যেমন: 3)" style="margin:0">
+          <button class="btn btn-purple" style="margin:0;width:auto;padding:11px 16px" onclick="saveCommissionRate()">সেভ</button>
+        </div>
+      </div>
+
+      <div class="stats-grid">
+        <div class="stat-box"><div class="stat-title">মোট এজেন্ট (অনলাইন)</div><div class="stat-value" id="statTotalAgents" style="color:#c084fc">0 (0)</div></div>
+        <div class="stat-box"><div class="stat-title">মোট প্লেয়ার (অনলাইন)</div><div class="stat-value" id="statTotalPlayers" style="color:#10b981">0 (0)</div></div>
+        <div class="stat-box"><div class="stat-title">প্লেয়ার ব্যালেন্স</div><div class="stat-value" id="statPlayerPoints">0</div></div>
+        <div class="stat-box"><div class="stat-title">শেষ রেজাল্ট</div><div class="stat-value" id="statLastResult" style="color:#f59e0b">-</div></div>
+      </div>
+
+      <div class="card" style="border-color:#0284c7">
+        <h3 style="margin-top:0;color:#38bdf8">🎲 গেম কন্ট্রোল (সময়: <span id="adminTimerText" style="color:#f59e0b">60s</span>)</h3>
+        <div class="auto-box">
+          <div>
+            <div style="font-size:11px;color:#94a3b8">অটোমেটিক গেম সিস্টেম</div>
+            <div id="autoGameStatusText" style="font-size:13px;font-weight:bold;color:#10b981">🔄 গেম: চালু (ON)</div>
+          </div>
+          <button id="autoGameToggleBtn" class="toggle-btn on" onclick="toggleAutoGame()">🟢 ON (বন্ধ করুন)</button>
+        </div>
+        <div id="nextRoundCountdownText" class="hidden" style="font-size:12px;color:#fbbf24;text-align:center;margin-bottom:6px;font-weight:bold"></div>
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-primary" onclick="startRound(false,true)">▶ নতুন রাউন্ড</button>
+          <button class="btn btn-success" onclick="confirmDraw('auto')">🎲 অটো ড্র</button>
+        </div>
+        <div style="display:flex;gap:10px;margin-top:10px">
+          <select id="manualWinNum">
+            <option value="">ম্যানুয়াল নম্বর বাছুন (১-১২)</option>
+            <option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+            <option value="5">5</option><option value="6">6</option><option value="7">7</option><option value="8">8</option>
+            <option value="9">9</option><option value="10">10</option><option value="11">11</option><option value="12">12</option>
+          </select>
+          <button class="btn btn-danger" style="margin-top:6px" onclick="confirmDraw('manual')">ফলাফল দিন</button>
+        </div>
+      </div>
+
+      <div class="card" style="border-color:#38bdf8">
+        <h3 style="margin-top:0;color:#38bdf8;font-size:15px">🔗 ওয়েবসাইট লিংকসমূহ</h3>
+        <label style="font-size:12px;color:#f59e0b;font-weight:bold">👑 Super Admin Link:</label>
+        <div class="link-row"><input type="text" id="adminLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('adminLoginLinkInput','Admin')">📋 কপি</button></div>
+        <label style="font-size:12px;color:#a855f7;font-weight:bold">💼 Agent Login Link:</label>
+        <div class="link-row"><input type="text" id="agentLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('agentLoginLinkInput','Agent')">📋 কপি</button></div>
+        <label style="font-size:12px;color:#10b981;font-weight:bold">🎮 Player Login Link:</label>
+        <div class="link-row" style="margin-bottom:0"><input type="text" id="playerLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('playerLoginLinkInput','Player')">📋 কপি</button></div>
+      </div>
+
+      <div class="card" style="border-color:#f59e0b">
+        <h3 style="margin-top:0;color:#f59e0b;font-size:15px">🔐 সুপার অ্যাডমিন পিন পরিবর্তন</h3>
+        <input type="password" id="oldAdminPinInput" placeholder="বর্তমান পিন দিন" autocomplete="off">
+        <input type="password" id="newAdminPinInput" placeholder="নতুন পিন দিন (কমপক্ষে ৪ ডিজিট)" autocomplete="off">
+        <input type="password" id="confirmNewAdminPinInput" placeholder="নতুন পিন পুনরায় দিন (Confirm New PIN)" autocomplete="off">
+        <button class="btn btn-warning" onclick="changeAdminPin()">🔑 পিন পরিবর্তন করুন</button>
+      </div>
+    </div>
+
+    <!-- 2. AGENT PAGE -->
+    <div id="page-agent" class="hidden">
+      <div class="card" style="border-color:#a855f7" id="agentSetupCard">
+        <h3 style="margin-top:0;color:#c084fc">💼 এজেন্ট তৈরি ও ব্যালেন্স</h3>
+        <input type="text" id="agentIdInput" placeholder="এজেন্ট আইডি (যেমন: AG101)">
+        <input type="tel" id="agentWaInput" placeholder="WhatsApp নম্বর (যেমন: 01712345678)">
+        <input type="text" id="agentPassInput" placeholder="পাসওয়ার্ড দিন">
+        <button class="btn btn-purple" onclick="saveAgentAccount()">✅ এজেন্ট সেভ করুন</button>
+        <hr style="border:0;border-top:1px solid #334155;margin:14px 0">
+        <input type="text" id="agentPointId" placeholder="এজেন্ট আইডি">
+        <input type="number" id="agentPointAmt" placeholder="পয়েন্ট পরিমাণ">
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-success" onclick="manageAgentPoints('add')">+ পয়েন্ট দিন</button>
+          <button class="btn btn-danger" onclick="manageAgentPoints('sub')">- পয়েন্ট কাটুন</button>
+        </div>
+      </div>
+      <div class="card" style="border-color:#a855f7;overflow-x:auto">
+        <h3 style="margin-top:0;color:#c084fc">সকল এজেন্ট তালিকা (অনলাইন উপরে)</h3>
+        <table><thead><tr><th>এজেন্ট</th><th>পাস</th><th>ব্যালেন্স/কমিশন</th><th>প্লেয়ার</th><th>অ্যাকশন</th></tr></thead><tbody id="adminAgentTable"></tbody></table>
+      </div>
+    </div>
+
+    <!-- 3. PLAYER PAGE -->
+    <div id="page-player" class="hidden">
+      <div class="card" id="playerSetupCard">
+        <h3 style="margin-top:0;color:#f59e0b">১. প্লেয়ার তৈরি / আপডেট</h3>
+        <input type="text" id="setupPlayerId" placeholder="প্লেয়ার আইডি (যেমন: P101)">
+        <input type="tel" id="setupPlayerWhatsApp" placeholder="WhatsApp নম্বর">
+        <input type="text" id="setupPlayerPass" placeholder="পাসওয়ার্ড দিন">
+        <button class="btn btn-warning" onclick="savePlayerAccount()">✅ প্লেয়ার সেভ করুন</button>
+      </div>
+      <div class="card" id="playerPointCard">
+        <h3 style="margin-top:0;color:#10b981">২. প্লেয়ার পয়েন্ট যোগ বা বিয়োগ</h3>
+        <div id="adminPlayerAgentLimitInfo" class="hidden" style="font-size:12px;color:#fbbf24;margin-bottom:6px"></div>
+        <input type="text" id="pointPlayerId" placeholder="প্লেয়ার আইডি" oninput="checkSelectedPlayerLimit()">
+        <input type="number" id="pointAmount" placeholder="পয়েন্ট পরিমাণ">
+        <div style="display:flex;gap:10px">
+          <button class="btn btn-success" onclick="managePlayerPoints('add')">+ পয়েন্ট যোগ</button>
+          <button class="btn btn-danger" onclick="managePlayerPoints('sub')">- পয়েন্ট বিয়োগ</button>
+        </div>
+      </div>
+      <div class="card" style="overflow-x:auto">
+        <h3 style="margin-top:0">সকল প্লেয়ার তালিকা (অনলাইন উপরে)</h3>
+        <table><thead><tr><th>আইডি</th><th>পাস</th><th>ব্যালেন্স</th><th>বেট</th><th>অ্যাকশন</th></tr></thead><tbody id="adminPlayerTable"></tbody></table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="customPopup" class="popup-overlay hidden" onclick="closePopup()">
+  <div id="popupBox" class="popup-box" onclick="event.stopPropagation()">
+    <div id="popupTitle" style="font-size:17px;font-weight:bold">বিজ্ঞপ্তি</div>
+    <div id="popupMsg" class="popup-msg"></div>
+    <button class="btn btn-purple" onclick="closePopup()">ঠিক আছে</button>
+  </div>
+</div>
+
+<div id="agentDeleteModal" class="popup-overlay hidden" onclick="closeAgentDeleteModal()">
+  <div class="popup-box error" onclick="event.stopPropagation()">
+    <div style="font-size:17px;font-weight:bold;color:#fca5a5">এজেন্ট ডিলিট অপশন</div>
+    <div id="agentDeleteInfo" class="popup-msg"></div>
+    <button class="btn btn-warning" onclick="executeAgentDelete('transfer')">🔄 শুধু এজেন্ট ডিলিট (প্লেয়ার থাকবে)</button>
+    <button class="btn btn-danger" onclick="executeAgentDelete('all')">⚠️ এজেন্ট ও প্লেয়ার সব ডিলিট</button>
+    <button class="btn btn-gray" onclick="closeAgentDeleteModal()">❌ বাতিল</button>
+  </div>
+</div>
+
+<script>
+const TOTAL_NUMBERS=12,WIN_MULTIPLIER=10;
+let db=null,currentAdminPin='1234',gameState={timer:60,status:'off',lastResult:'-',history:[],endTime:0,autoMode:false,nextRoundAt:0,closedAt:0};
+let financeStats={totalBetIn:0,totalPayout:0,totalCommission:0},commissionRate=3,allPlayers={},allAgents={},presenceAgents={},presencePlayers={};
+let clockTicker=null,isDrawing=false,isStartingRound=false,pendingDeleteAgentId=null;
+
+const baseDomain=window.location.origin.startsWith('http')?window.location.origin:"https://netlify.app";
+const savedAdminUrl=baseDomain+"/admin.html",savedAgentUrl=baseDomain+"/agent.html",savedPlayerUrl=baseDomain+"/";
+document.getElementById('adminLoginLinkInput').value=savedAdminUrl;
+document.getElementById('agentLoginLinkInput').value=savedAgentUrl;
+document.getElementById('playerLoginLinkInput').value=savedPlayerUrl;
+
+function showPopup(msg,type='info',title='বিজ্ঞপ্তি'){
+  const box=document.getElementById('popupBox');box.className='popup-box '+type;
+  document.getElementById('popupTitle').innerText=title;document.getElementById('popupMsg').innerText=msg;
+  document.getElementById('customPopup').classList.remove('hidden');
+}
+function closePopup(){document.getElementById('customPopup').classList.add('hidden')}
+function sanitizeId(r){return(r||'').trim().replace(/[^a-zA-Z0-9_-]/g,'')}
+function findActualKey(obj,id){const c=(id||'').trim();if(!c)return null;if(obj[c])return c;return Object.keys(obj).find(k=>k.toLowerCase()===c.toLowerCase())||null}
+
+function switchTab(t){
+  ['dashboard','agent','player'].forEach(x=>{
+    document.getElementById('page-'+x).classList.add('hidden');
+    document.getElementById('tabBtn-'+x).classList.remove('active');
+  });
+  document.getElementById('page-'+t).classList.remove('hidden');
+  document.getElementById('tabBtn-'+t).classList.add('active');
+}
+
+function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+
+function saveCommissionRate(){
+  if(!db)return showPopup("ডাটাবেস কানেক্ট হয়নি!",'error');
+  const v=parseFloat(document.getElementById('commissionRateInput').value);
+  if(isNaN(v)||v<0||v>50)return showPopup("০ থেকে ৫০ এর মধ্যে কমিশন % দিন!",'error');
+  db.ref('lottery/settings/commissionRate').set(v).then(()=>{
+    document.getElementById('commissionRateInput').value='';
+    showPopup(`কমিশন হার ${v}% সেভ হয়েছে।`,'success','সফল');
+  });
+}
+
+function changeAdminPin(){
+  if(!db)return showPopup("ডাটাবেস কানেক্ট হয়নি!",'error');
+  const oldP=document.getElementById('oldAdminPinInput').value.trim();
+  const newP=document.getElementById('newAdminPinInput').value.trim();
+  const confP=document.getElementById('confirmNewAdminPinInput').value.trim();
+
+  if(oldP!==String(currentAdminPin))return showPopup("বর্তমান পিন সঠিক নয়!",'error');
+  if(!newP||newP.length<4)return showPopup("নতুন পিন কমপক্ষে ৪ অক্ষর বা সংখ্যার দিন!",'error');
+  if(newP!==confP)return showPopup("নতুন পিন এবং পুনরায় দেওয়া পিন মিলছে না!",'error');
+
+  db.ref('lottery/settings/adminPin').set(newP).then(()=>{
+    currentAdminPin=newP;
+    document.getElementById('oldAdminPinInput').value='';
+    document.getElementById('newAdminPinInput').value='';
+    document.getElementById('confirmNewAdminPinInput').value='';
+    showPopup("অ্যাডমিন পিন সফলভাবে পরিবর্তন হয়েছে!",'success','পিন আপডেট');
+  });
+}
+
+function updateProfitLossUI(){
+  const b=Number(financeStats.totalBetIn)||0,p=Number(financeStats.totalPayout)||0,c=Number(financeStats.totalCommission)||0;
+  const net=+(b-p-c).toFixed(2);
+  document.getElementById('statTotalBetIn').innerText=b;
+  document.getElementById('statTotalPayout').innerText=p;
+  document.getElementById('statTotalCommission').innerText=c;
+  const el=document.getElementById('statNetProfit');
+  el.innerText=(net>=0?'+':'')+net;el.style.color=net>=0?'#10b981':'#ef4444';
+}
+
+function resetProfitStats(){
+  if(db&&confirm("লাভ-ক্ষতির হিসাব রিসেট করে ০ করতে চান?")){
+    db.ref('lottery/finance').set({totalBetIn:0,totalPayout:0,totalCommission:0});
+  }
+}
+
+function updateAutoModeUI(){
+  const on = gameState.autoMode === true;
+  const st = document.getElementById('autoGameStatusText');
+  const btn = document.getElementById('autoGameToggleBtn');
+  if(on){
+    st.innerText='🔄 গেম: চালু (ON)';
+    st.style.color='#10b981';
+    btn.innerText='🟢 ON (বন্ধ করুন)';
+    btn.className='toggle-btn on';
+  } else {
+    st.innerText='⏸️ গেম: সম্পূর্ণ বন্ধ (OFF)';
+    st.style.color='#ef4444';
+    btn.innerText='🔴 OFF (চালু করুন)';
+    btn.className='toggle-btn off';
+  }
+}
+
+function toggleAutoGame(){
+  if(!db)return showPopup("ডাটাবেস কানেক্ট হয়নি!",'error');
+  const isCurrentlyOn = (gameState.autoMode === true);
+  if(isCurrentlyOn){
+    isDrawing = false;
+    isStartingRound = false;
+    db.ref('lottery/state').update({
+      autoMode: false,
+      status: 'off',
+      timer: 60,
+      endTime: 0,
+      nextRoundAt: 0,
+      closedAt: 0
+    }).then(()=>{
+      showPopup("গেম সম্পূর্ণভাবে বন্ধ (OFF) করা হয়েছে। আপনি পুনরায় ON না করা পর্যন্ত গেম বন্ধ থাকবে।",'info','⏸️ গেম বন্ধ');
+    });
+  } else {
+    isDrawing = false;
+    db.ref('lottery/state').update({
+      autoMode: true,
+      status: 'running',
+      timer: 60,
+      endTime: Date.now() + 60000,
+      nextRoundAt: 0,
+      closedAt: 0
+    }).then(()=>{
+      showPopup("গেম চালু (ON) করা হয়েছে! এখন থেকে অটোমেটিক রাউন্ড চলতে থাকবে।",'success','▶️ গেম চালু');
+    });
+  }
+}
+
+function updateAdminClockDisplay(){
+  let t = 60;
+  const isAuto = (gameState.autoMode === true);
+  const nextEl = document.getElementById('nextRoundCountdownText');
+  const ht = document.getElementById('adminHeaderTimer');
+
+  if(!isAuto && gameState.status === 'off'){
+    nextEl.classList.add('hidden');
+    document.getElementById('adminTimerText').innerText = 'OFF';
+    ht.innerText = '⏸ OFF';
+    ht.className = 'header-timer off';
+    return;
+  }
+
+  if(gameState.status === 'running' && gameState.endTime){
+    nextEl.classList.add('hidden');
+    t = Math.max(0, Math.ceil((Number(gameState.endTime) - Date.now()) / 1000));
+    if(t === 0 && !isDrawing && db){
+      drawLottery('auto', true);
+    }
+  } else if(gameState.status === 'closed'){
+    t = 0;
+    nextEl.classList.add('hidden');
+    if(isAuto && db && !isDrawing && gameState.closedAt && (Date.now() - Number(gameState.closedAt) > 4000)){
+      startRound();
+    }
+  } else {
+    t = gameState.timer ?? 60;
+    if(isAuto && db){
+      const nextAt = Number(gameState.nextRoundAt) || 0;
+      if(nextAt > 0 && Date.now() < nextAt){
+        nextEl.innerText = `⏳ পরবর্তী রাউন্ড শুরু হবে ${Math.ceil((nextAt - Date.now()) / 1000)} সেকেন্ড পর...`;
+        nextEl.classList.remove('hidden');
+      } else {
+        nextEl.classList.add('hidden');
+        startRound();
+      }
+    } else {
+      nextEl.classList.add('hidden');
+    }
+  }
+
+  document.getElementById('adminTimerText').innerText = t + 's';
+  ht.innerText = '⏱ ' + t + 's';
+  ht.className = 'header-timer';
+  if(gameState.status === 'running' && t <= 10) ht.classList.add('urgent');
+  else if(gameState.status === 'running') ht.classList.add('running');
+}
+
+async function initFirebaseSystem(){
+  const baseHost="https://www."+"gstatic.com"+"/firebasejs/10.12.2/";
+  try{
+    await loadScript(baseHost+"firebase-app-compat.js");
+    await loadScript(baseHost+"firebase-database-compat.js");
+    firebase.initializeApp({databaseURL:"https://"+"card-game-ccc29-default-rtdb"+".firebaseio.com"});
+    db=firebase.database();
+
+    db.ref(".info/connected").on("value",s=>{
+      const b=document.getElementById('dbStatusBar');
+      if(s.val()===true){b.innerText="✅ অনলাইন ডাটাবেস কানেক্টেড";b.classList.add('ok')}
+      else{b.innerText="⚠️ ইন্টারনেট সংযোগ চেক করুন...";b.classList.remove('ok')}
+    });
+    db.ref('lottery/settings/adminPin').on('value',s=>{
+      if(s.exists()) currentAdminPin = String(s.val());
+      else db.ref('lottery/settings/adminPin').set('1234');
+    });
+    db.ref('lottery/settings/commissionRate').on('value',s=>{
+      commissionRate=s.exists()?(Number(s.val())||0):3;
+      if(!s.exists())db.ref('lottery/settings/commissionRate').set(3);
+      document.getElementById('currentCommDisplay').innerText=commissionRate+'%';
+      document.getElementById('commExampleText').innerText=commissionRate;
+    });
+    db.ref('lottery/finance').on('value',s=>{
+      financeStats=s.exists()?s.val():{totalBetIn:0,totalPayout:0,totalCommission:0};
+      updateProfitLossUI();
+    });
+    db.ref('lottery/state').on('value',s=>{
+      if(s.exists()){
+        gameState=s.val();
+        document.getElementById('statLastResult').innerText=gameState.lastResult||'-';
+        updateAutoModeUI();
+        updateAdminClockDisplay();
+      } else {
+        db.ref('lottery/state').set({timer:60,status:'off',lastResult:'-',history:[],endTime:0,autoMode:false,nextRoundAt:0,closedAt:0});
+      }
+    });
+    db.ref('lottery/presence/agents').on('value',s=>{presenceAgents=s.exists()?s.val():{};updateAgentTable();updateStats()});
+    db.ref('lottery/presence/players').on('value',s=>{presencePlayers=s.exists()?s.val():{};updateAdminTable();updateStats()});
+    db.ref('lottery/agents').on('value',s=>{allAgents=s.exists()?s.val():{};updateAgentTable();updateStats();checkSelectedPlayerLimit()});
+    db.ref('lottery/players').on('value',s=>{allPlayers=s.exists()?s.val():{};updateAdminTable();updateAgentTable();updateStats();checkSelectedPlayerLimit()});
+
+    clearInterval(clockTicker);clockTicker=setInterval(updateAdminClockDisplay,500);
+  }catch(e){document.getElementById('dbStatusBar').innerText="❌ ডাটাবেস লোড এরর"}
+}
+initFirebaseSystem();
+
+function updateStats(){
+  const agKeys=Object.keys(allAgents),plKeys=Object.keys(allPlayers);
+  const agOn=agKeys.filter(id=>presenceAgents[id]&&presenceAgents[id].online===true).length;
+  const plOn=plKeys.filter(id=>presencePlayers[id]&&presencePlayers[id].online===true).length;
+  const bal=Object.values(allPlayers).reduce((s,p)=>s+(Number(p.balance)||0),0);
+
+  document.getElementById('statTotalAgents').innerText=`${agKeys.length} (${agOn})`;
+  document.getElementById('statTotalPlayers').innerText=`${plKeys.length} (${plOn})`;
+  document.getElementById('statPlayerPoints').innerText=bal;
+  document.getElementById('navAgentCount').innerText=`${agOn}/${agKeys.length}`;
+  document.getElementById('navPlayerCount').innerText=`${plOn}/${plKeys.length}`;
+}
+
+function updateAgentTable(){
+  const tb=document.getElementById('adminAgentTable');tb.innerHTML='';
+  const sortedAgents=Object.entries(allAgents).sort((a,b)=>{
+    const aOn=(presenceAgents[a[0]]&&presenceAgents[a[0]].online===true)?1:0;
+    const bOn=(presenceAgents[b[0]]&&presenceAgents[b[0]].online===true)?1:0;
+    return bOn-aOn;
+  });
+
+  for(const [id,d] of sortedAgents){
+    const isOnline=presenceAgents[id]&&presenceAgents[id].online===true;
+    const dot=isOnline?'<span class="status-dot dot-on"></span>':'<span class="status-dot dot-off"></span>';
+    const stText=isOnline?'<span style="color:#10b981;font-size:10px">Online</span>':'<span style="color:#64748b;font-size:10px">Offline</span>';
+    const sid=id.replace(/'/g,"\\'"),pc=Object.values(allPlayers).filter(p=>p.agentId===id).length;
+    tb.innerHTML+=`<tr><td>${dot}<b>${id}</b> ${stText}<br><span style="color:#94a3b8;font-size:11px">${d.whatsapp||'No WA'}</span></td>
+    <td style="color:#c084fc">${d.password||'-'}</td>
+    <td><b style="color:#10b981">${Number(d.balance)||0}</b><br><span style="color:#fbbf24;font-size:10px">কমিশন:${Number(d.totalCommission)||0}</span></td>
+    <td style="color:#38bdf8">${pc} জন</td>
+    <td style="white-space:nowrap">
+      <button class="sm-btn" style="background:#d97706" onclick="selectAgentPt('${sid}')">💰</button>
+      <button class="sm-btn" style="background:#16a34a" onclick="sendAgWa('${sid}')">📲</button>
+      <button class="sm-btn" style="background:#0284c7" onclick="editAg('${sid}')">✏️</button>
+      <button class="sm-btn" style="background:#dc2626" onclick="deleteAgent('${sid}')">🗑️</button>
+    </td></tr>`;
+  }
+}
+
+function updateAdminTable(){
+  const tb=document.getElementById('adminPlayerTable');tb.innerHTML='';
+  const sortedPlayers=Object.entries(allPlayers).sort((a,b)=>{
+    const aOn=(presencePlayers[a[0]]&&presencePlayers[a[0]].online===true)?1:0;
+    const bOn=(presencePlayers[b[0]]&&presencePlayers[b[0]].online===true)?1:0;
+    return bOn-aOn;
+  });
+
+  for(const [id,d] of sortedPlayers){
+    const isOnline=presencePlayers[id]&&presencePlayers[id].online===true;
+    const dot=isOnline?'<span class="status-dot dot-on"></span>':'<span class="status-dot dot-off"></span>';
+    const stText=isOnline?'<span style="color:#10b981;font-size:10px">Online</span>':'<span style="color:#64748b;font-size:10px">Offline</span>';
+    const sid=id.replace(/'/g,"\\'"),bets=Object.entries(d.bets||{}).map(([k,v])=>`#${k}(${v})`).join(', ')||'-';
+    const tag=d.agentId?`<span style="color:#c084fc">[${d.agentId}]</span>`:`<span style="color:#10b981">[Direct]</span>`;
+    tb.innerHTML+=`<tr><td>${dot}<b>${id}</b> ${tag} ${stText}<br><span style="color:#94a3b8;font-size:11px">${d.whatsapp||'No WA'}</span></td>
+    <td style="color:#38bdf8">${d.password||'-'}</td><td style="color:#10b981;font-weight:bold">${Number(d.balance)||0}</td>
+    <td style="font-size:11px;color:#fbbf24">${bets}</td>
+    <td style="white-space:nowrap">
+      <button class="sm-btn" style="background:#d97706" onclick="selectPlPt('${sid}')">💰</button>
+      <button class="sm-btn" style="background:#16a34a" onclick="sendPlWa('${sid}')">📲</button>
+      <button class="sm-btn" style="background:#0284c7" onclick="editPl('${sid}')">✏️</button>
+      <button class="sm-btn" style="background:#dc2626" onclick="deletePlayer('${sid}')">🗑️</button>
+    </td></tr>`;
+  }
+}
+
+function selectAgentPt(id){document.getElementById('agentPointId').value=id;document.getElementById('agentPointAmt').focus()}
+function selectPlPt(id){document.getElementById('pointPlayerId').value=id;checkSelectedPlayerLimit();document.getElementById('pointAmount').focus()}
+
+function checkSelectedPlayerLimit(){
+  const pId=findActualKey(allPlayers,document.getElementById('pointPlayerId').value),box=document.getElementById('adminPlayerAgentLimitInfo');
+  if(!pId){box.classList.add('hidden');return}
+  const p=allPlayers[pId];
+  if(p.agentId&&allAgents[p.agentId]){
+    const b=Number(allAgents[p.agentId].balance)||0;
+    box.innerText=`💼 এজেন্ট [${p.agentId}]-এর প্লেয়ার। এজেন্ট ব্যালেন্স: ${b} (সর্বোচ্চ ${b} দিতে পারবেন)`;box.classList.remove('hidden');
+  }else{box.innerText=`👑 ডিরেক্ট প্লেয়ার (যত খুশি পয়েন্ট দিতে পারবেন)`;box.classList.remove('hidden')}
+}
+
+function loginAdmin(){
+  const enteredPin = document.getElementById('adminPinInput').value.trim();
+  if(enteredPin === String(currentAdminPin)){
+    document.getElementById('adminPinInput').value='';
+    document.getElementById('adminAuthCard').classList.add('hidden');
+    document.getElementById('adminControls').classList.remove('hidden');
+    document.getElementById('adminNav').classList.remove('hidden');
+  }else showPopup("ভুল পিন!",'error');
+}
+
+function copyText(id,lbl){const el=document.getElementById(id);el.select();navigator.clipboard.writeText(el.value);showPopup(`${lbl} লিংক কপি হয়েছে!`,'success')}
+function fmtPhone(r){let p=(r||'').replace(/[^0-9]/g,'');if(p.startsWith('00'))p=p.slice(2);if(p.length===11&&p.startsWith('01'))p='88'+p;return p}
+function sendAgWa(id){const a=allAgents[id];if(!a)return;const ph=fmtPhone(a.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');window.open("https://wa.me"+ph+"?text="+encodeURIComponent(`💼 *এজেন্ট লগইন*\n🔗 লিংক: ${savedAgentUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${a.password}*\n💰 ব্যালেন্স: ${a.balance||0}`),'_blank')}
+function sendPlWa(id){const p=allPlayers[id];if(!p)return;const ph=fmtPhone(p.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');window.open("https://wa.me"+ph+"?text="+encodeURIComponent(`🎮 *গেম লগইন*\n🔗 লিংক: ${savedPlayerUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${p.password}*\n⭐ পয়েন্ট: ${p.balance||0}`),'_blank')}
+function editAg(id){const a=allAgents[id];if(!a)return;switchTab('agent');document.getElementById('agentIdInput').value=id;document.getElementById('agentWaInput').value=a.whatsapp||'';document.getElementById('agentPassInput').value=a.password||''}
+function editPl(id){const p=allPlayers[id];if(!p)return;switchTab('player');document.getElementById('setupPlayerId').value=id;document.getElementById('setupPlayerWhatsApp').value=p.whatsapp||'';document.getElementById('setupPlayerPass').value=p.password||''}
+
+function saveAgentAccount(){
+  if(!db)return;const id=sanitizeId(document.getElementById('agentIdInput').value),wa=document.getElementById('agentWaInput').value.trim(),pass=document.getElementById('agentPassInput').value.trim();
+  if(!id||!pass)return showPopup("সঠিক আইডি ও পাসওয়ার্ড দিন!",'error');
+  const ex=allAgents[id]||{},up={};
+  up[`lottery/agents/${id}/password`]=pass;up[`lottery/agents/${id}/whatsapp`]=wa||ex.whatsapp||'';
+  up[`lottery/agents/${id}/balance`]=Number(ex.balance)||0;up[`lottery/agents/${id}/totalCommission`]=Number(ex.totalCommission)||0;
+  db.ref().update(up).then(()=>{document.getElementById('agentIdInput').value='';document.getElementById('agentWaInput').value='';document.getElementById('agentPassInput').value='';showPopup(`এজেন্ট ${id} সেভ হয়েছে!`,'success')});
+}
+
+function manageAgentPoints(type){
+  if(!db)return;const id=findActualKey(allAgents,document.getElementById('agentPointId').value),amt=parseInt(document.getElementById('agentPointAmt').value);
+  if(!id||isNaN(amt)||amt<=0)return showPopup("সঠিক এজেন্ট আইডি ও পয়েন্ট দিন!",'error');
+  const cur=Number(allAgents[id].balance)||0,nb=type==='add'?cur+amt:Math.max(0,cur-amt);
+  db.ref(`lottery/agents/${id}/balance`).set(nb).then(()=>{document.getElementById('agentPointAmt').value='';showPopup(`${id}-এর নতুন ব্যালেন্স: ${nb}`,'success')});
+}
+
+function deleteAgent(id){
+  if(!db)return;const pls=Object.entries(allPlayers).filter(([_,p])=>p.agentId===id);
+  if(pls.length===0){if(confirm(`এজেন্ট ${id} কে ডিলিট করবেন?`))db.ref(`lottery/agents/${id}`).remove()}
+  else{pendingDeleteAgentId=id;document.getElementById('agentDeleteInfo').innerText=`এজেন্ট ${id}-এর অধীনে ${pls.length} জন প্লেয়ার আছে। কীভাবে ডিলিট করবেন?`;document.getElementById('agentDeleteModal').classList.remove('hidden')}
+}
+function closeAgentDeleteModal(){pendingDeleteAgentId=null;document.getElementById('agentDeleteModal').classList.add('hidden')}
+function executeAgentDelete(mode){
+  if(!db||!pendingDeleteAgentId)return;const id=pendingDeleteAgentId,up={};up[`lottery/agents/${id}`]=null;
+  for(const [pid,pd] of Object.entries(allPlayers))if(pd.agentId===id)up[`lottery/players/${pid}${mode==='transfer'?'/agentId':''}`]=null;
+  db.ref().update(up).then(()=>{closeAgentDeleteModal();showPopup("সম্পন্ন হয়েছে!",'success')});
+}
+
+function savePlayerAccount(){
+  if(!db)return;const id=sanitizeId(document.getElementById('setupPlayerId').value),wa=document.getElementById('setupPlayerWhatsApp').value.trim(),pass=document.getElementById('setupPlayerPass').value.trim();
+  if(!id||!pass)return showPopup("সঠিক আইডি ও পাসওয়ার্ড দিন!",'error');
+  const ex=allPlayers[id]||{},up={};
+  up[`lottery/players/${id}/password`]=pass;up[`lottery/players/${id}/whatsapp`]=wa||ex.whatsapp||'';up[`lottery/players/${id}/balance`]=Number(ex.balance)||0;
+  db.ref().update(up).then(()=>{document.getElementById('setupPlayerId').value='';document.getElementById('setupPlayerWhatsApp').value='';document.getElementById('setupPlayerPass').value='';showPopup(`প্লেয়ার ${id} সেভ হয়েছে!`,'success')});
+}
+
+function managePlayerPoints(type){
+  if(!db)return;const id=findActualKey(allPlayers,document.getElementById('pointPlayerId').value),amt=parseInt(document.getElementById('pointAmount').value);
+  if(!id||isNaN(amt)||amt<=0)return showPopup("সঠিক প্লেয়ার আইডি ও পয়েন্ট দিন!",'error');
+  const p=allPlayers[id],agId=p.agentId;
+  if(type==='add'&&agId&&allAgents[agId]){
+    const agBal=Number(allAgents[agId].balance)||0;
+    if(amt>agBal)return showPopup(`এজেন্ট [${agId}]-এর কাছে মাত্র ${agBal} পয়েন্ট আছে! এর বেশি দেওয়া যাবে না।`,'error');
+    const up={};up[`lottery/agents/${agId}/balance`]=+(agBal-amt).toFixed(2);up[`lottery/players/${id}/balance`]=+((Number(p.balance)||0)+amt).toFixed(2);
+    db.ref().update(up).then(()=>{document.getElementById('pointAmount').value='';checkSelectedPlayerLimit();showPopup(`${id}-কে ${amt} পয়েন্ট দেওয়া হয়েছে!`,'success')});
+  }else{
+    const cur=Number(p.balance)||0,nb=type==='add'?cur+amt:Math.max(0,cur-amt);
+    db.ref(`lottery/players/${id}/balance`).set(nb).then(()=>{document.getElementById('pointAmount').value='';showPopup(`${id}-এর নতুন ব্যালেন্স: ${nb}`,'success')});
+  }
+}
+
+function deletePlayer(id){if(confirm(`প্লেয়ার ${id} কে ডিলিট করবেন?`))db.ref(`lottery/players/${id}`).remove()}
+
+function startRound(forceAuto=false,manual=false){
+  if(!db||(isStartingRound&&!manual))return;
+  if(gameState.autoMode !== true && !forceAuto && !manual) return;
+  isStartingRound=true;isDrawing=false;
+  const setAuto = forceAuto ? true : (gameState.autoMode === true);
+  db.ref('lottery/state').update({
+    timer:60,
+    endTime:Date.now()+60000,
+    status:'running',
+    autoMode:setAuto,
+    nextRoundAt:0,
+    closedAt:0
+  }).finally(()=>{setTimeout(()=>{isStartingRound=false},1000)});
+}
+
+function getLowestBetNumber(pls){
+  const t={};for(let i=1;i<=TOTAL_NUMBERS;i++)t[i]=0;
+  for(const p of Object.values(pls)){const b=p.bets||{};for(let i=1;i<=TOTAL_NUMBERS;i++)t[i]+=(Number(b[i])||0)}
+  const min=Math.min(...Object.values(t)),low=Object.keys(t).filter(k=>t[k]===min).map(Number);
+  return{winNum:low[Math.floor(Math.random()*low.length)],minPoints:min};
+}
+
+function confirmDraw(mode){
+  if(mode==='manual'){const v=document.getElementById('manualWinNum').value;if(!v)return showPopup("নম্বর বাছুন!",'error');if(confirm(`নম্বর ${v} বিজয়ী করবেন?`))drawLottery('manual',false)}
+  else if(confirm("এখনই অটো ড্র করবেন?"))drawLottery('auto',false);
+}
+
+function drawLottery(mode,silent=false){
+  if(!db||isDrawing)return;
+  let winNum,note="";
+  if(mode==='manual'){winNum=parseInt(document.getElementById('manualWinNum').value);if(!winNum)return;note="(ম্যানুয়াল)"}
+  else{const r=getLowestBetNumber(allPlayers);winNum=r.winNum;note=`(কম বেট: ${r.minPoints})`}
+  isDrawing=true;
+  const isAuto = (gameState.autoMode === true);
+
+  db.ref('lottery/state').update({status:'closed',closedAt:Date.now()})
+  .then(()=>Promise.all([db.ref('lottery/players').once('value'),db.ref('lottery/agents').once('value'),db.ref('lottery/settings/commissionRate').once('value'),db.ref('lottery/finance').once('value')]))
+  .then(([pS,aS,cS,fS])=>{
+    const pls=pS.exists()?pS.val():{},ags=aS.exists()?aS.val():{},rate=cS.exists()?(Number(cS.val())||0):3,fin=fS.exists()?fS.val():{totalBetIn:0,totalPayout:0,totalCommission:0};
+    const up={};let rBet=0,rPay=0,rComm=0;const agTurn={};
+    for(const [pid,pd] of Object.entries(pls)){
+      const b=pd.bets||{};let pBet=0;for(let i=1;i<=TOTAL_NUMBERS;i++)pBet+=(Number(b[i])||0);
+      rBet+=pBet;if(pd.agentId&&pBet>0)agTurn[pd.agentId]=(agTurn[pd.agentId]||0)+pBet;
+      const wb=Number(b[winNum])||0;if(wb>0){const pay=wb*WIN_MULTIPLIER;rPay+=pay;up[`lottery/players/${pid}/balance`]=+((Number(pd.balance)||0)+pay).toFixed(2)}
+      up[`lottery/players/${pid}/bets`]=null;
+    }
+    for(const [aid,turn] of Object.entries(agTurn)){
+      if(ags[aid]&&rate>0){const cm=+((turn*rate)/100).toFixed(2);rComm+=cm;up[`lottery/agents/${aid}/balance`]=+((Number(ags[aid].balance)||0)+cm).toFixed(2);up[`lottery/agents/${aid}/totalCommission`]=+((Number(ags[aid].totalCommission)||0)+cm).toFixed(2)}
+    }
+    up['lottery/finance']={totalBetIn:+((Number(fin.totalBetIn)||0)+rBet).toFixed(2),totalPayout:+((Number(fin.totalPayout)||0)+rPay).toFixed(2),totalCommission:+((Number(fin.totalCommission)||0)+rComm).toFixed(2)};
+    up['lottery/state']={
+      timer:60,
+      endTime:0,
+      status: isAuto ? 'finished' : 'off',
+      lastResult:winNum,
+      history:[winNum,...(gameState.history||[])].slice(0,15),
+      autoMode:isAuto,
+      nextRoundAt:isAuto?(Date.now()+5000):0,
+      closedAt:0
+    };
+    return db.ref().update(up);
+  }).then(()=>{isDrawing=false;document.getElementById('manualWinNum').value='';if(!silent)showPopup(`বিজয়ী নম্বর: ${winNum} ${note}`,'info','🎉 ড্র সম্পন্ন!')})
+  .catch(()=>{isDrawing=false});
+}
+</script>
+</body>
+</html>
