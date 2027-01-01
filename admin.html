@@ -86,6 +86,22 @@ th,td{padding:8px 4px;border-bottom:1px solid #334155;text-align:left}
         </div>
       </div>
 
+      <!-- RESULT CONTROL MODES -->
+      <div class="card" style="border-color:#f59e0b">
+        <h3 style="margin-top:0;color:#f59e0b;font-size:15px">🎯 রেজাল্ট কন্ট্রোল মোড (অটো ড্র)</h3>
+        <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">বর্তমান মোড: <b id="currentModeDisplay" style="color:#38bdf8">মোড ১: সবসময় কম বেট (১০০% সেফ)</b></div>
+        <select id="resultModeSelect" onchange="togglePercentBox()">
+          <option value="lowest">মোড ১: সবসময় কম বেট (১০০% সেফ)</option>
+          <option value="balanced">মোড ২: স্মার্ট লাভ-ক্ষতি সমান রাখা (Auto Balance)</option>
+          <option value="percent">মোড ৩: নির্দিষ্ট % নিয়ন্ত্রণ (+ লস সেফটি)</option>
+        </select>
+        <div id="percentSettingBox" class="hidden" style="margin-top:6px">
+          <label style="font-size:12px;color:#cbd5e1">কম বেট জেতার হার (% লিখুন, যেমন: 60 বা 70):</label>
+          <input type="number" id="lowBetPercentInput" min="0" max="100" value="70" placeholder="যেমন: 70">
+        </div>
+        <button class="btn btn-warning" onclick="saveResultMode()">✅ রেজাল্ট মোড সেভ করুন</button>
+      </div>
+
       <div class="card" style="border-color:#a855f7">
         <h3 style="margin-top:0;color:#c084fc;font-size:15px">💼 এজেন্ট কমিশন (%) সেটিংস</h3>
         <div style="font-size:12px;color:#94a3b8;margin-bottom:6px">বর্তমান হার: <b id="currentCommDisplay" style="color:#10b981;font-size:14px">3%</b> (১০০ বেটে <span id="commExampleText">3</span> পয়েন্ট)</div>
@@ -217,9 +233,10 @@ th,td{padding:8px 4px;border-bottom:1px solid #334155;text-align:left}
 const TOTAL_NUMBERS=12,WIN_MULTIPLIER=10;
 let db=null,currentAdminPin='1234',gameState={timer:60,status:'off',lastResult:'-',history:[],endTime:0,autoMode:false,nextRoundAt:0,closedAt:0};
 let financeStats={totalBetIn:0,totalPayout:0,totalCommission:0},commissionRate=3,allPlayers={},allAgents={},presenceAgents={},presencePlayers={};
+let resultSettings={mode:'lowest',lowBetPercent:70};
 let clockTicker=null,isDrawing=false,isStartingRound=false,pendingDeleteAgentId=null;
 
-const baseDomain=window.location.origin.startsWith('http')?window.location.origin:"https://netlify.app";
+const baseDomain="https://github.io";
 const savedAdminUrl=baseDomain+"/admin.html",savedAgentUrl=baseDomain+"/agent.html",savedPlayerUrl=baseDomain+"/";
 document.getElementById('adminLoginLinkInput').value=savedAdminUrl;
 document.getElementById('agentLoginLinkInput').value=savedAgentUrl;
@@ -241,6 +258,33 @@ function switchTab(t){
   });
   document.getElementById('page-'+t).classList.remove('hidden');
   document.getElementById('tabBtn-'+t).classList.add('active');
+}
+
+function togglePercentBox(){
+  const m=document.getElementById('resultModeSelect').value;
+  document.getElementById('percentSettingBox').classList.toggle('hidden',m!=='percent');
+}
+
+function saveResultMode(){
+  if(!db)return showPopup("ডাটাবেস কানেক্ট হয়নি!",'error');
+  const m=document.getElementById('resultModeSelect').value;
+  let pct=parseInt(document.getElementById('lowBetPercentInput').value);
+  if(isNaN(pct)||pct<0||pct>100)pct=70;
+  db.ref('lottery/settings/resultControl').set({mode:m,lowBetPercent:pct}).then(()=>{
+    showPopup("রেজাল্ট কন্ট্রোল মোড সফলভাবে সেভ হয়েছে!",'success','সেভ সম্পন্ন');
+  });
+}
+
+function updateResultModeUI(){
+  const m=resultSettings.mode||'lowest';
+  const pct=resultSettings.lowBetPercent??70;
+  document.getElementById('resultModeSelect').value=m;
+  document.getElementById('lowBetPercentInput').value=pct;
+  togglePercentBox();
+  const disp=document.getElementById('currentModeDisplay');
+  if(m==='lowest')disp.innerText="মোড ১: সবসময় কম বেট (১০০% সেফ)";
+  else if(m==='balanced')disp.innerText="মোড ২: স্মার্ট লাভ-ক্ষতি সমান রাখা";
+  else disp.innerText=`মোড ৩: নির্দিষ্ট % নিয়ন্ত্রণ (${pct}% কম বেট)`;
 }
 
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
@@ -403,6 +447,11 @@ async function initFirebaseSystem(){
     db.ref('lottery/settings/adminPin').on('value',s=>{
       if(s.exists()) currentAdminPin = String(s.val());
       else db.ref('lottery/settings/adminPin').set('1234');
+    });
+    db.ref('lottery/settings/resultControl').on('value',s=>{
+      if(s.exists()) resultSettings = s.val();
+      else db.ref('lottery/settings/resultControl').set({mode:'lowest',lowBetPercent:70});
+      updateResultModeUI();
     });
     db.ref('lottery/settings/commissionRate').on('value',s=>{
       commissionRate=s.exists()?(Number(s.val())||0):3;
@@ -597,11 +646,49 @@ function startRound(forceAuto=false,manual=false){
   }).finally(()=>{setTimeout(()=>{isStartingRound=false},1000)});
 }
 
-function getLowestBetNumber(pls){
+function calculateSmartWinner(pls, fin, commRate, ctrl){
   const t={};for(let i=1;i<=TOTAL_NUMBERS;i++)t[i]=0;
-  for(const p of Object.values(pls)){const b=p.bets||{};for(let i=1;i<=TOTAL_NUMBERS;i++)t[i]+=(Number(b[i])||0)}
-  const min=Math.min(...Object.values(t)),low=Object.keys(t).filter(k=>t[k]===min).map(Number);
-  return{winNum:low[Math.floor(Math.random()*low.length)],minPoints:min};
+  let rBet=0, rComm=0;
+  for(const pd of Object.values(pls)){
+    const b=pd.bets||{};let pBet=0;
+    for(let i=1;i<=TOTAL_NUMBERS;i++){const amt=Number(b[i])||0;t[i]+=amt;pBet+=amt;}
+    rBet+=pBet;
+    if(pd.agentId&&pBet>0&&commRate>0)rComm+=(pBet*commRate)/100;
+  }
+  const min=Math.min(...Object.values(t));
+  const lowNums=Object.keys(t).filter(k=>t[k]===min).map(Number);
+  const lowestWinner=lowNums[Math.floor(Math.random()*lowNums.length)];
+
+  const mode=(ctrl&&ctrl.mode)||'lowest';
+  if(mode==='lowest'||rBet===0)return{winNum:lowestWinner,note:`(কম বেট: ${min})`};
+
+  const curProfit=(Number(fin.totalBetIn)||0)-(Number(fin.totalPayout)||0)-(Number(fin.totalCommission)||0);
+  const availProfit=curProfit+rBet-rComm;
+
+  const safeNums=Object.keys(t).map(Number).filter(n=>(t[n]*WIN_MULTIPLIER)<=availProfit);
+  if(safeNums.length===0)return{winNum:lowestWinner,note:`(লস সেফটি: ${min})`};
+
+  if(mode==='balanced'){
+    const payNums=safeNums.filter(n=>t[n]>0);
+    if(payNums.length>0){
+      payNums.sort((a,b)=>t[b]-t[a]);
+      const chosen=payNums[0];
+      return{winNum:chosen,note:`(ব্যালেন্স মোড: বেট ${t[chosen]})`};
+    }
+    return{winNum:lowestWinner,note:`(কম বেট: ${min})`};
+  }
+
+  if(mode==='percent'){
+    const pct=Number(ctrl.lowBetPercent)??70;
+    const roll=Math.random()*100;
+    if(roll<pct){
+      return{winNum:lowestWinner,note:`(${pct}% কম বেট: ${min})`};
+    }else{
+      const chosen=safeNums[Math.floor(Math.random()*safeNums.length)];
+      return{winNum:chosen,note:`(${100-pct}% সেফ র‍্যান্ডম: বেট ${t[chosen]})`};
+    }
+  }
+  return{winNum:lowestWinner,note:`(কম বেট: ${min})`};
 }
 
 function confirmDraw(mode){
@@ -611,16 +698,31 @@ function confirmDraw(mode){
 
 function drawLottery(mode,silent=false){
   if(!db||isDrawing)return;
-  let winNum,note="";
-  if(mode==='manual'){winNum=parseInt(document.getElementById('manualWinNum').value);if(!winNum)return;note="(ম্যানুয়াল)"}
-  else{const r=getLowestBetNumber(allPlayers);winNum=r.winNum;note=`(কম বেট: ${r.minPoints})`}
+  if(mode==='manual'&&!document.getElementById('manualWinNum').value)return;
   isDrawing=true;
   const isAuto = (gameState.autoMode === true);
 
   db.ref('lottery/state').update({status:'closed',closedAt:Date.now()})
-  .then(()=>Promise.all([db.ref('lottery/players').once('value'),db.ref('lottery/agents').once('value'),db.ref('lottery/settings/commissionRate').once('value'),db.ref('lottery/finance').once('value')]))
-  .then(([pS,aS,cS,fS])=>{
+  .then(()=>Promise.all([
+    db.ref('lottery/players').once('value'),
+    db.ref('lottery/agents').once('value'),
+    db.ref('lottery/settings/commissionRate').once('value'),
+    db.ref('lottery/finance').once('value'),
+    db.ref('lottery/settings/resultControl').once('value')
+  ]))
+  .then(([pS,aS,cS,fS,rS])=>{
     const pls=pS.exists()?pS.val():{},ags=aS.exists()?aS.val():{},rate=cS.exists()?(Number(cS.val())||0):3,fin=fS.exists()?fS.val():{totalBetIn:0,totalPayout:0,totalCommission:0};
+    const ctrl=rS.exists()?rS.val():{mode:'lowest',lowBetPercent:70};
+
+    let winNum,note="";
+    if(mode==='manual'){
+      winNum=parseInt(document.getElementById('manualWinNum').value);
+      note="(ম্যানুয়াল)";
+    }else{
+      const res=calculateSmartWinner(pls,fin,rate,ctrl);
+      winNum=res.winNum;note=res.note;
+    }
+
     const up={};let rBet=0,rPay=0,rComm=0;const agTurn={};
     for(const [pid,pd] of Object.entries(pls)){
       const b=pd.bets||{};let pBet=0;for(let i=1;i<=TOTAL_NUMBERS;i++)pBet+=(Number(b[i])||0);
@@ -642,8 +744,12 @@ function drawLottery(mode,silent=false){
       nextRoundAt:isAuto?(Date.now()+5000):0,
       closedAt:0
     };
-    return db.ref().update(up);
-  }).then(()=>{isDrawing=false;document.getElementById('manualWinNum').value='';if(!silent)showPopup(`বিজয়ী নম্বর: ${winNum} ${note}`,'info','🎉 ড্র সম্পন্ন!')})
+    return db.ref().update(up).then(()=>({winNum,note}));
+  }).then((res)=>{
+    isDrawing=false;
+    document.getElementById('manualWinNum').value='';
+    if(!silent&&res)showPopup(`বিজয়ী নম্বর: ${res.winNum} ${res.note}`,'info','🎉 ড্র সম্পন্ন!');
+  })
   .catch(()=>{isDrawing=false});
 }
 </script>
