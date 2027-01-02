@@ -123,7 +123,7 @@ let gameState={timer:60,status:'off',lastResult:'-',history:[],endTime:0,autoMod
 let agentAutoDrawing=false,isAgentStartingRound=false,isTransferring=false,presenceRef=null;
 
 const baseDomain="https://github.io";
-const playerGameUrl=baseDomain+"/";
+let playerGameUrl=baseDomain+"/";
 
 function showPopup(msg,type='info',title='বিজ্ঞপ্তি'){
   const box=document.getElementById('popupBox');box.className='popup-box '+type;
@@ -158,6 +158,11 @@ async function initFirebase(){
         if(currentAgentId)setupAgentPresence(currentAgentId);
       }else{
         b.innerText="⚠️ ইন্টারনেট সংযোগ বিচ্ছিন্ন...";b.classList.remove('ok');
+      }
+    });
+    db.ref('lottery/settings/siteLinks/playerUrl').on('value',s=>{
+      if(s.exists() && s.val()){
+        playerGameUrl = String(s.val()).trim();
       }
     });
     db.ref('lottery/state').on('value',s=>{
@@ -282,19 +287,24 @@ function validateTransferInput(){
 
 function selectPlayer(id){document.getElementById('targetPlayerId').value=id;validateTransferInput();document.getElementById('transferAmt').focus()}
 function editPlayer(id){const p=allPlayers[id];if(!p)return;document.getElementById('newPlayerId').value=id;document.getElementById('newPlayerWa').value=p.whatsapp||'';document.getElementById('newPlayerPass').value=p.password||''}
-
 function deleteAgentPlayer(pid){
   if(!db||!currentAgentId)return;const p=allPlayers[pid];if(!p||p.agentId!==currentAgentId)return;
   if(confirm(`আপনি কি নিশ্চিতভাবে প্লেয়ার ${pid}-কে ডিলিট করতে চান?`)){
     db.ref(`lottery/players/${pid}`).remove().then(()=>showPopup(`প্লেয়ার ${pid} ডিলিট হয়েছে।`,'success'));
   }
 }
-
 function fmtPhone(r){let p=(r||'').replace(/[^0-9]/g,'');if(p.startsWith('00'))p=p.slice(2);if(p.length===11&&p.startsWith('01'))p='88'+p;return p}
 function sendPlayerWa(id){
-  const p=allPlayers[id];if(!p)return;const ph=fmtPhone(p.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর সেভ নেই!",'error');
-  window.open("https://wa.me"+ph+"?text="+encodeURIComponent(`🎮 *লাইভ গেম লগইন*\n🔗 লিংক: ${playerGameUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${p.password}*\n⭐ পয়েন্ট: ${p.balance||0}`),'_blank');
+  const p=allPlayers[id];if(!p)return;
+  const ph=fmtPhone(p.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর সেভ নেই!",'error');
+  const slash=String.fromCharCode(47);
+  window.open("https:"+slash+slash+"wa.me"+slash+ph+"?text="+encodeURIComponent(`🎮 *লাইভ গেম লগইন*\n🔗 লিংক: ${playerGameUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${p.password}*\n⭐ পয়েন্ট: ${p.balance||0}`),'_blank');
 }
+
+
+
+
+
 
 function saveAgentPlayer(){
   if(!db||!currentAgentId)return;
