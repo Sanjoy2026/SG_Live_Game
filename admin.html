@@ -144,13 +144,14 @@ th,td{padding:8px 4px;border-bottom:1px solid #334155;text-align:left}
       </div>
 
       <div class="card" style="border-color:#38bdf8">
-        <h3 style="margin-top:0;color:#38bdf8;font-size:15px">🔗 ওয়েবসাইট লিংকসমূহ</h3>
+        <h3 style="margin-top:0;color:#38bdf8;font-size:15px">🔗 ওয়েবসাইট লিংকসমূহ (Edit & Save)</h3>
         <label style="font-size:12px;color:#f59e0b;font-weight:bold">👑 Super Admin Link:</label>
-        <div class="link-row"><input type="text" id="adminLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('adminLoginLinkInput','Admin')">📋 কপি</button></div>
+        <div class="link-row"><input type="url" id="adminLoginLinkInput" placeholder="Admin Link দিন"><button class="copy-sm" onclick="copyText('adminLoginLinkInput','Admin')">📋 কপি</button></div>
         <label style="font-size:12px;color:#a855f7;font-weight:bold">💼 Agent Login Link:</label>
-        <div class="link-row"><input type="text" id="agentLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('agentLoginLinkInput','Agent')">📋 কপি</button></div>
+        <div class="link-row"><input type="url" id="agentLoginLinkInput" placeholder="Agent Link দিন"><button class="copy-sm" onclick="copyText('agentLoginLinkInput','Agent')">📋 কপি</button></div>
         <label style="font-size:12px;color:#10b981;font-weight:bold">🎮 Player Login Link:</label>
-        <div class="link-row" style="margin-bottom:0"><input type="text" id="playerLoginLinkInput" readonly><button class="copy-sm" onclick="copyText('playerLoginLinkInput','Player')">📋 কপি</button></div>
+        <div class="link-row"><input type="url" id="playerLoginLinkInput" placeholder="Player Link দিন"><button class="copy-sm" onclick="copyText('playerLoginLinkInput','Player')">📋 কপি</button></div>
+        <button class="btn btn-primary" onclick="saveSiteLinks()">💾 লিংকগুলো সেভ করুন</button>
       </div>
 
       <div class="card" style="border-color:#f59e0b">
@@ -236,11 +237,33 @@ let financeStats={totalBetIn:0,totalPayout:0,totalCommission:0},commissionRate=3
 let resultSettings={mode:'lowest',lowBetPercent:70};
 let clockTicker=null,isDrawing=false,isStartingRound=false,pendingDeleteAgentId=null;
 
-const baseDomain="https://github.io";
-const savedAdminUrl=baseDomain+"/admin.html",savedAgentUrl=baseDomain+"/agent.html",savedPlayerUrl=baseDomain+"/";
-document.getElementById('adminLoginLinkInput').value=savedAdminUrl;
-document.getElementById('agentLoginLinkInput').value=savedAgentUrl;
-document.getElementById('playerLoginLinkInput').value=savedPlayerUrl;
+const baseDomain = "https://github.io";
+let savedAdminUrl = baseDomain + "/admin.html";
+let savedAgentUrl = baseDomain + "/agent.html";
+let savedPlayerUrl = baseDomain + "/";
+
+document.getElementById('adminLoginLinkInput').value = savedAdminUrl;
+document.getElementById('agentLoginLinkInput').value = savedAgentUrl;
+document.getElementById('playerLoginLinkInput').value = savedPlayerUrl;
+
+function saveSiteLinks(){
+  if(!db)return showPopup("ডাটাবেস কানেক্ট হয়নি!",'error');
+  const ad = document.getElementById('adminLoginLinkInput').value.trim();
+  const ag = document.getElementById('agentLoginLinkInput').value.trim();
+  const pl = document.getElementById('playerLoginLinkInput').value.trim();
+  if(!ad || !ag || !pl) return showPopup("তিনটি লিংকই সঠিকভাবে লিখুন!",'error');
+
+  db.ref('lottery/settings/siteLinks').set({
+    adminUrl: ad,
+    agentUrl: ag,
+    playerUrl: pl
+  }).then(()=>{
+    savedAdminUrl = ad;
+    savedAgentUrl = ag;
+    savedPlayerUrl = pl;
+    showPopup("ওয়েবসাইটের লিংকগুলো সফলভাবে সেভ হয়েছে!",'success','লিংক সেভ সম্পন্ন');
+  });
+}
 
 function showPopup(msg,type='info',title='বিজ্ঞপ্তি'){
   const box=document.getElementById('popupBox');box.className='popup-box '+type;
@@ -444,6 +467,16 @@ async function initFirebaseSystem(){
       if(s.val()===true){b.innerText="✅ অনলাইন ডাটাবেস কানেক্টেড";b.classList.add('ok')}
       else{b.innerText="⚠️ ইন্টারনেট সংযোগ চেক করুন...";b.classList.remove('ok')}
     });
+    db.ref('lottery/settings/siteLinks').on('value',s=>{
+      if(s.exists()){
+        const d=s.val();
+        if(d.adminUrl){savedAdminUrl=d.adminUrl;document.getElementById('adminLoginLinkInput').value=d.adminUrl;}
+        if(d.agentUrl){savedAgentUrl=d.agentUrl;document.getElementById('agentLoginLinkInput').value=d.agentUrl;}
+        if(d.playerUrl){savedPlayerUrl=d.playerUrl;document.getElementById('playerLoginLinkInput').value=d.playerUrl;}
+      }else{
+        db.ref('lottery/settings/siteLinks').set({adminUrl:savedAdminUrl,agentUrl:savedAgentUrl,playerUrl:savedPlayerUrl});
+      }
+    });
     db.ref('lottery/settings/adminPin').on('value',s=>{
       if(s.exists()) currentAdminPin = String(s.val());
       else db.ref('lottery/settings/adminPin').set('1234');
@@ -573,8 +606,18 @@ function loginAdmin(){
 
 function copyText(id,lbl){const el=document.getElementById(id);el.select();navigator.clipboard.writeText(el.value);showPopup(`${lbl} লিংক কপি হয়েছে!`,'success')}
 function fmtPhone(r){let p=(r||'').replace(/[^0-9]/g,'');if(p.startsWith('00'))p=p.slice(2);if(p.length===11&&p.startsWith('01'))p='88'+p;return p}
-function sendAgWa(id){const a=allAgents[id];if(!a)return;const ph=fmtPhone(a.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');window.open("https://wa.me"+ph+"?text="+encodeURIComponent(`💼 *এজেন্ট লগইন*\n🔗 লিংক: ${savedAgentUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${a.password}*\n💰 ব্যালেন্স: ${a.balance||0}`),'_blank')}
-function sendPlWa(id){const p=allPlayers[id];if(!p)return;const ph=fmtPhone(p.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');window.open("https://wa.me"+ph+"?text="+encodeURIComponent(`🎮 *গেম লগইন*\n🔗 লিংক: ${savedPlayerUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${p.password}*\n⭐ পয়েন্ট: ${p.balance||0}`),'_blank')}
+function sendAgWa(id){
+  const a=allAgents[id];if(!a)return;
+  const ph=fmtPhone(a.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');
+  const slash=String.fromCharCode(47);
+  window.open("https:"+slash+slash+"wa.me"+slash+ph+"?text="+encodeURIComponent(`💼 *এজেন্ট লগইন*\n🔗 লিংক: ${savedAgentUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${a.password}*\n💰 ব্যালেন্স: ${a.balance||0}`),'_blank');
+}
+function sendPlWa(id){
+  const p=allPlayers[id];if(!p)return;
+  const ph=fmtPhone(p.whatsapp);if(!ph)return showPopup("WhatsApp নম্বর নেই!",'error');
+  const slash=String.fromCharCode(47);
+  window.open("https:"+slash+slash+"wa.me"+slash+ph+"?text="+encodeURIComponent(`🎮 *গেম লগইন*\n🔗 লিংক: ${savedPlayerUrl}\n🆔 আইডি: *${id}*\n🔑 পাস: *${p.password}*\n⭐ পয়েন্ট: ${p.balance||0}`),'_blank');
+}
 function editAg(id){const a=allAgents[id];if(!a)return;switchTab('agent');document.getElementById('agentIdInput').value=id;document.getElementById('agentWaInput').value=a.whatsapp||'';document.getElementById('agentPassInput').value=a.password||''}
 function editPl(id){const p=allPlayers[id];if(!p)return;switchTab('player');document.getElementById('setupPlayerId').value=id;document.getElementById('setupPlayerWhatsApp').value=p.whatsapp||'';document.getElementById('setupPlayerPass').value=p.password||''}
 
